@@ -29,5 +29,11 @@ def legacy_answer_html() -> str:
 
 
 @pytest.fixture
+def labelled_answer_html() -> str:
+    """A source using bare <p> tags with explicit Question:/Answer: labels."""
+    return (FIXTURES / "answer_labelled.html").read_text(encoding="utf-8")
+
+
+@pytest.fixture
 def listing_html() -> str:
     return (FIXTURES / "listing.html").read_text(encoding="utf-8")

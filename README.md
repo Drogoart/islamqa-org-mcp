@@ -211,11 +211,13 @@ sitemap ──► index (~98k URLs + titles) ──┐
 answer page ──► parse ──► cache (full) ──┘                    get_fatwa
 ```
 
-Answer pages come in two template shapes, and both are handled: the modern
-`.ai-question` / `.ai-answer-content` wrappers, and an older bare-paragraph
-layout used by some early imports. Arabic endnotes citing classical texts are
-split off into a separate `citations` field, so an answer can be read without a
-wall of Arabic while the evidence is preserved.
+Because answers were imported from 47 different sites over many years, pages
+come in three template shapes, and all three are handled: the modern
+`.ai-question` / `.ai-answer-content` wrappers; bare paragraphs with explicit
+`Question:` / `Answer:` labels; and bare paragraphs with no labels at all. Stray
+`Q:` prefixes and trailing "Original Source Link" text are stripped, and Arabic
+endnotes citing classical texts are split into a separate `citations` field, so
+an answer reads cleanly without losing the evidence behind it.
 
 ### Does islamqa.org have an API?
 
@@ -306,7 +308,7 @@ it will be addressed.
 
 ```bash
 uv sync --extra dev
-uv run pytest          # 55 tests, no network — runs against saved fixtures
+uv run pytest          # 74 tests, no network — runs against saved fixtures
 uv run ruff check .
 uv run mypy src/islamqa_mcp
 ```

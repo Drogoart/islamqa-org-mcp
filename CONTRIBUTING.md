@@ -45,14 +45,18 @@ argument means breaks every client config in the wild. Add a new tool instead.
 
 ## Fixing the parser
 
-The most likely reason something breaks is islamqa.org changing its template.
-Answer pages currently come in two shapes, both handled in `parser.py`:
+The most likely reason something breaks is a page shape the parser hasn't seen.
+Answers were imported from 47 sites over many years, so `parser.py` currently
+handles three:
 
 - **Modern** — `.ai-question` / `.ai-answer-heading` / `.ai-answer-content`
-- **Legacy** — bare `<p>` tags inside `#qna_only`, question first
+- **Labelled** — bare `<p>` tags in `#qna_only` with `Question:` / `Answer:`
+  label paragraphs. Also appears wearing the modern wrappers, with
+  `.ai-question` holding nothing but the word "Question:"
+- **Legacy** — bare `<p>` tags, question first, no labels
 
-If you find a third, add a trimmed fixture and a test class alongside
-`TestLegacyTemplate` in `tests/test_parser.py`.
+If you find a fourth, add a trimmed fixture and a test class alongside
+`TestLabelledTemplate` in `tests/test_parser.py`.
 
 To generate a fixture, keep only the parts the parser reads — the `<h1>`, the
 JSON-LD block, `#qna_only` and `#post-meta-bottom`. A full page is ~500 KB and

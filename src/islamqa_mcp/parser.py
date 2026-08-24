@@ -185,6 +185,8 @@ def parse_fatwa(html: str, url: str) -> Fatwa:
     title = _text(heading) or (ref.title if ref else url)
 
     question, answer = _split_question_answer(tree)
+    question = _tidy(question, _INLINE_QUESTION, _QUESTION_LABEL)
+    answer = _tidy(answer, _INLINE_ANSWER, _ANSWER_LABEL)
     if not answer:
         raise ValueError(f"No answer content found at {url}; not an answer page?")
 
@@ -207,14 +209,63 @@ def parse_fatwa(html: str, url: str) -> Fatwa:
     )
 
 
+_QUESTION_LABEL = re.compile(r"^(question|query|q)\s*[:.]?\s*$", re.I)
+_ANSWER_LABEL = re.compile(r"^(answer|response|reply|a)\s*[:.]?\s*$", re.I)
+
+# Some sources prefix the text inline instead of on its own line: "Q: I have
+# been given money…". Single letters require a colon, so that a genuinely
+# lettered list ("A. First…") is left alone.
+_INLINE_QUESTION = re.compile(r"^(?:question\s*[:.]|q\s*:)\s+", re.I)
+_INLINE_ANSWER = re.compile(r"^(?:answer\s*[:.]|a\s*:)\s+", re.I)
+
+# On a few sources the back-link is plain text inside the answer rather than
+# the .original_source div, so decomposing the div does not remove it.
+_TRAILING_CHROME = re.compile(r"(?:\n\s*)?Original Source Link\s*$", re.I)
+
+
+def _strip_leading_label(text: str, label: re.Pattern[str]) -> str:
+    """Drop a standalone 'Question' / 'Answer' heading line off the front."""
+    lines = text.split("\n")
+    while lines and (not lines[0].strip() or label.match(lines[0].strip())):
+        lines.pop(0)
+    return "\n".join(lines).strip()
+
+
+def _tidy(text: str, inline: re.Pattern[str], label: re.Pattern[str]) -> str:
+    text = _strip_leading_label(text, label)
+    text = inline.sub("", text, count=1)
+    return _TRAILING_CHROME.sub("", text).strip()
+
+
+def _is_label_only(text: str) -> bool:
+    """True if this is a bare 'Question:' heading rather than a real question."""
+    return not text.strip() or bool(_QUESTION_LABEL.match(text.strip()))
+
+
+def _split_on_labels(blocks: list[str]) -> tuple[str, str] | None:
+    """Split paragraphs on an explicit 'Answer:' label, if there is one."""
+    index = next((i for i, b in enumerate(blocks) if _ANSWER_LABEL.match(b)), None)
+    if index is None:
+        return None
+    question = [b for b in blocks[:index] if not _QUESTION_LABEL.match(b)]
+    return "\n\n".join(question).strip(), "\n\n".join(blocks[index + 1 :]).strip()
+
+
 def _split_question_answer(tree: HTMLParser) -> tuple[str, str]:
     """Separate the question from the answer.
 
-    Most sources use the ``.ai-question`` / ``.ai-answer-content`` wrappers.
-    A minority (BinBayyah and other early imports) put bare paragraphs inside
-    ``#qna_only``, with the question as the first one — so fall back to that
-    rather than dumping the whole block into the answer and leaving the
-    question empty.
+    Three page shapes exist in the archive, because answers were imported from
+    47 different sites over many years:
+
+    1. ``.ai-question`` / ``.ai-answer-content`` wrappers — most sources.
+    2. Bare paragraphs in ``#qna_only`` with explicit "Question:" / "Answer:"
+       label paragraphs (Shafiifiqh.com and others).
+    3. Bare paragraphs with no labels at all, question first (BinBayyah).
+
+    Shape 2 also turns up wearing shape 1's wrappers, with ``.ai-question``
+    holding nothing but the word "Question:" and the real question sitting in
+    the answer block — so a label-only question falls through to the paragraph
+    scan rather than being returned as-is.
     """
     answer_node = tree.css_first(".ai-answer-content")
     if answer_node is not None:
@@ -222,13 +273,19 @@ def _split_question_answer(tree: HTMLParser) -> tuple[str, str]:
         answer = _text(answer_node)
         if question and answer.startswith(question):
             answer = answer[len(question) :].lstrip()
-        return question, re.sub(r"^Answer\s*\n+", "", answer)
+        answer = re.sub(r"^Answer\s*[:.]?\s*\n+", "", answer)
+        if not _is_label_only(question):
+            return question, answer
 
     container = tree.css_first("#qna_only") or tree.css_first(".entry-content")
     if container is None:
         return "", ""
 
     blocks = [t for t in (_text(p) for p in container.css("p")) if t]
+    labelled = _split_on_labels(blocks)
+    if labelled and labelled[1]:
+        return labelled
+
     if len(blocks) >= 2:
         return blocks[0], "\n\n".join(blocks[1:])
 

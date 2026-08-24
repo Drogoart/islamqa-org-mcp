@@ -108,6 +108,85 @@ class TestLegacyTemplate:
         assert f.original_source_url is not None
 
 
+class TestLabelledTemplate:
+    """Some sources mark the split with literal "Question:" / "Answer:"
+    paragraphs. Splitting on the first paragraph instead would return the
+    label as the question and bury the real question inside the answer."""
+
+    URL = "https://islamqa.org/shafii/shafiifiqh/30030/does-one-pay-zakat-on-gold-jewelry/"
+
+    def test_splits_on_the_answer_label(self, labelled_answer_html: str) -> None:
+        f = parser.parse_fatwa(labelled_answer_html, self.URL)
+        assert "zakat paid on gold" in f.question
+        assert f.answer.startswith("In principle, Zakah must be paid on gold")
+
+    def test_label_is_not_returned_as_the_question(self, labelled_answer_html: str) -> None:
+        f = parser.parse_fatwa(labelled_answer_html, self.URL)
+        assert not f.question.strip().lower().startswith("question")
+        assert not f.answer.strip().lower().startswith("answer:")
+
+    def test_question_does_not_leak_into_the_answer(self, labelled_answer_html: str) -> None:
+        f = parser.parse_fatwa(labelled_answer_html, self.URL)
+        assert "My question is pertaining to" not in f.answer
+
+
+class TestLabelHelpers:
+    @pytest.mark.parametrize("text", ["Question:", "question", "Q.", " Query : ", ""])
+    def test_recognises_bare_labels(self, text: str) -> None:
+        assert parser._is_label_only(text)
+
+    @pytest.mark.parametrize(
+        "text", ["Question about zakat", "Is my wudu valid?", "Questioning a ruling"]
+    )
+    def test_real_questions_are_not_labels(self, text: str) -> None:
+        assert not parser._is_label_only(text)
+
+
+class TestInlineLabels:
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("Q: Is my wudu valid?", "Is my wudu valid?"),
+            ("Question: Is my wudu valid?", "Is my wudu valid?"),
+            ("Question. Is my wudu valid?", "Is my wudu valid?"),
+            ("Is my wudu valid?", "Is my wudu valid?"),
+        ],
+    )
+    def test_strips_inline_question_prefix(self, raw: str, expected: str) -> None:
+        assert parser._INLINE_QUESTION.sub("", raw, count=1).strip() == expected
+
+    def test_leaves_lettered_lists_alone(self) -> None:
+        """'A. First point' is a list, not an answer label."""
+        text = "A. First point"
+        assert parser._INLINE_ANSWER.sub("", text, count=1) == text
+
+
+class TestTidy:
+    """Cleanups applied to every answer regardless of template."""
+
+    def test_drops_a_standalone_question_heading(self) -> None:
+        out = parser._tidy(
+            "Question\n\nWe are arranging a carnival.",
+            parser._INLINE_QUESTION,
+            parser._QUESTION_LABEL,
+        )
+        assert out == "We are arranging a carnival."
+
+    def test_drops_a_trailing_source_link_left_as_plain_text(self) -> None:
+        """A few sources put the back-link inside the answer body, where
+        decomposing the .original_source div cannot reach it."""
+        out = parser._tidy(
+            "Mufti Ebrahim Desai\n\nOriginal Source Link",
+            parser._INLINE_ANSWER,
+            parser._ANSWER_LABEL,
+        )
+        assert out == "Mufti Ebrahim Desai"
+
+    def test_leaves_ordinary_text_untouched(self) -> None:
+        text = "In principle, zakah must be paid on gold."
+        assert parser._tidy(text, parser._INLINE_ANSWER, parser._ANSWER_LABEL) == text
+
+
 class TestParseFatwaEdgeCases:
     def test_rejects_a_page_with_no_answer(self, listing_html: str) -> None:
         with pytest.raises(ValueError):
