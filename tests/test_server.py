@@ -134,6 +134,82 @@ class TestOtherTools:
         assert out["cached_full_text"] == 0
 
 
+class TestChatGPTTools:
+    """OpenAI fixes the shape of `search` and `fetch`. ChatGPT rejects a
+    connector without them (outside Developer Mode), and builds citations only
+    when every result carries a non-empty `url` — so these assertions are the
+    contract, not style preferences."""
+
+    async def test_search_returns_results_with_id_title_url(
+        self, wired: sqlite3.Connection
+    ) -> None:
+        out = await server.search("socks")
+        assert set(out) == {"results"}
+        for result in out["results"]:
+            assert set(result) == {"id", "title", "url"}
+            assert all(isinstance(v, str) and v for v in result.values())
+
+    async def test_search_title_names_the_madhhab(self, wired: sqlite3.Connection) -> None:
+        """ChatGPT shows the title in the citation, so it has to carry the
+        school — a fatwa without one is misleading."""
+        out = await server.search("socks")
+        assert "Hanafi" in out["results"][0]["title"]
+
+    async def test_search_degrades_to_empty_rather_than_erroring(
+        self, wired: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def boom(*_: Any, **__: Any) -> None:
+            raise RuntimeError("index exploded")
+
+        monkeypatch.setattr(store, "search", boom)
+        assert await server.search("socks") == {"results": []}
+
+    async def test_fetch_returns_the_required_fields(
+        self, wired: sqlite3.Connection, answer_html: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from islamqa_mcp import parser
+
+        url = "https://islamqa.org/hanafi/askimam/127638/can-i-wipe-make-masah-over-the-new-socks/"
+        store.put_cached(wired, parser.parse_fatwa(answer_html, url))
+
+        async def explode(*_: Any, **__: Any) -> str:
+            raise AssertionError("should have been served from cache")
+
+        monkeypatch.setattr("islamqa_mcp.http_client.PoliteClient.get_text", explode)
+
+        out = await server.fetch(url)
+        assert {"id", "title", "text", "url"} <= set(out)
+        assert out["id"] == url and out["url"] == url
+        assert "QUESTION" in out["text"] and "ANSWER" in out["text"]
+        assert out["metadata"]["madhhab"] == "hanafi"
+
+    async def test_fetch_text_carries_the_disclaimer(
+        self, wired: sqlite3.Connection, answer_html: str
+    ) -> None:
+        from islamqa_mcp import parser
+
+        url = "https://islamqa.org/hanafi/askimam/127638/can-i-wipe-make-masah-over-the-new-socks/"
+        store.put_cached(wired, parser.parse_fatwa(answer_html, url))
+        out = await server.fetch(url)
+        assert "IslamQA.org" in out["text"]
+
+    async def test_id_round_trips_from_search_into_fetch(
+        self, wired: sqlite3.Connection, answer_html: str
+    ) -> None:
+        from islamqa_mcp import parser
+
+        url = "https://islamqa.org/hanafi/askimam/127638/can-i-wipe-make-masah-over-the-new-socks/"
+        store.put_cached(wired, parser.parse_fatwa(answer_html, url))
+
+        hit = next(r for r in (await server.search("masah"))["results"] if r["id"] == url)
+        assert (await server.fetch(hit["id"]))["url"] == url
+
+    async def test_not_registered_for_stdio_clients(self) -> None:
+        """Claude and Codex get search_fatwas; adding a weaker `search` alias
+        to their tool list would only invite them to use the worse one."""
+        assert {t.name for t in await server.app.list_tools()}.isdisjoint({"search", "fetch"})
+
+
 class TestPackaging:
     def test_version_is_consistent(self) -> None:
         import islamqa_mcp

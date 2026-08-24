@@ -7,7 +7,9 @@ an argument should never change in place.
 
 from __future__ import annotations
 
+import argparse
 import logging
+import os
 import sqlite3
 from typing import Annotated, Any, Literal
 
@@ -218,11 +220,116 @@ async def rebuild_index() -> dict[str, Any]:
         return _error(exc)
 
 
+# ---------------------------------------------------------------------------
+# ChatGPT compatibility
+#
+# ChatGPT rejects any MCP server that doesn't expose tools literally named
+# `search` and `fetch` unless the user has Developer Mode on, and its Deep
+# Research mode only ever calls those two. Their contract is fixed by OpenAI:
+#
+#   search(query) -> {"results": [{"id", "title", "url"}]}
+#   fetch(id)     -> {"id", "title", "text", "url", "metadata"}
+#
+# `url` must be a non-empty string or ChatGPT won't build a citation.
+#
+# These are thin adapters over search_fatwas / get_fatwa, and are registered
+# only when serving over HTTP. Adding two lower-fidelity aliases to the stdio
+# tool list would just give Claude and Codex a worse way to do what
+# search_fatwas already does better.
+# ---------------------------------------------------------------------------
+
+
+async def search(query: str) -> dict[str, Any]:
+    """Search Islamic legal answers (fatwas) on IslamQA.org.
+
+    Returns a list of matching fatwas. Use `fetch` with a result's id to read
+    the full question and answer.
+    """
+    try:
+        conn = _db()
+        await service.ensure_index(conn)
+        hits = store.search(conn, query, limit=20)
+        return {
+            "results": [
+                {
+                    "id": hit["url"],  # the URL is a stable id and a citation
+                    # ChatGPT shows this in the citation, so the school has to
+                    # be visible: a fatwa without one reads as universal.
+                    "title": f"{hit['title']} ({str(hit['madhhab']).title()} — {hit['source']})",
+                    "url": hit["url"],
+                }
+                for hit in hits
+            ]
+        }
+    except Exception:
+        # ChatGPT surfaces a tool error as a dead end; an empty result set at
+        # least lets it say it found nothing.
+        return {"results": []}
+
+
+async def fetch(id: str) -> dict[str, Any]:
+    """Retrieve the full text of one fatwa by its id, as returned by `search`."""
+    fatwa = await service.get_fatwa(_db(), id)
+    parts = [f"QUESTION\n{fatwa.question}\n" if fatwa.question else "", f"ANSWER\n{fatwa.answer}"]
+    if fatwa.citations:
+        parts.append("\nSOURCE CITATIONS\n" + "\n".join(fatwa.citations))
+    if fatwa.attribution:
+        parts.append(f"\n{fatwa.attribution}")
+    parts.append(f"\n{DISCLAIMER}")
+
+    return {
+        "id": fatwa.url,
+        "title": fatwa.title,
+        "text": "\n".join(p for p in parts if p),
+        "url": fatwa.url,
+        "metadata": {
+            "madhhab": fatwa.madhhab,
+            "source": fatwa.source,
+            "published": fatwa.published or "",
+            "topics": ", ".join(fatwa.topics),
+            "original_source_url": fatwa.original_source_url or "",
+        },
+    }
+
+
+def register_chatgpt_tools() -> None:
+    """Expose the OpenAI-mandated `search` / `fetch` pair."""
+    app.add_tool(search, annotations=_READ_ONLY)
+    app.add_tool(fetch, annotations=_READ_ONLY)
+
+
 def main() -> None:
     # httpx logs every request at INFO. On a stdio server that just clutters
     # the client's log pane with one line per page fetched.
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    app.run(transport="stdio")
+
+    parser = argparse.ArgumentParser(prog="islamqa-mcp", description=__doc__)
+    parser.add_argument(
+        "--transport",
+        default=os.environ.get("ISLAMQA_TRANSPORT", "stdio"),
+        choices=["stdio", "streamable-http", "sse"],
+        help="stdio for Claude Desktop/Code and Codex; streamable-http to host "
+        "it for ChatGPT or another remote client.",
+    )
+    parser.add_argument(
+        "--host",
+        default=os.environ.get("ISLAMQA_HOST", "127.0.0.1"),
+        help="HTTP bind address. Use 0.0.0.0 in a container.",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=int(os.environ.get("PORT", "8000")),
+        help="HTTP port. Defaults to $PORT, which most hosts set for you.",
+    )
+    args = parser.parse_args()
+
+    if args.transport == "stdio":
+        app.run(transport="stdio")
+        return
+
+    register_chatgpt_tools()
+    app.run(transport=args.transport, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

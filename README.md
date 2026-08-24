@@ -14,7 +14,7 @@ four Sunni madhahib.
 [![MCP](https://img.shields.io/badge/MCP-server-orange.svg)](https://modelcontextprotocol.io)
 
 [Website](https://realyusufismail.github.io/islamqa-org-mcp/) ·
-[Install](#install) · [Tools](#tools) · [How it works](#how-it-works) · [Etiquette](#etiquette-adab)
+[Install](#install) · [ChatGPT](#chatgpt) · [Tools](#tools) · [How it works](#how-it-works) · [Etiquette](#etiquette-adab)
 
 </div>
 
@@ -130,6 +130,66 @@ Then point the client at it with
 `uv --directory /absolute/path/to/islamqa-org-mcp run islamqa-mcp`.
 </details>
 
+### ChatGPT
+
+ChatGPT is different from the clients above: it can't launch a local process,
+so it needs the server **hosted at a public HTTPS URL**. Two things follow.
+
+**1. Run it over HTTP instead of stdio.**
+
+```bash
+islamqa-mcp --transport streamable-http --host 0.0.0.0 --port 8000
+```
+
+The endpoint ChatGPT wants is then `https://your-host/mcp`.
+
+**2. It exposes `search` and `fetch` in this mode.** ChatGPT rejects any
+connector that doesn't have tools by exactly those names unless you've turned on
+Developer Mode, and Deep Research only ever calls those two. So when running
+over HTTP the server adds them as adapters over `search_fatwas` / `get_fatwa`,
+in [OpenAI's required shape](https://developers.openai.com/api/docs/mcp) —
+`search` returns `{id, title, url}` per result, `fetch` returns
+`{id, title, text, url, metadata}`. Every result carries a real islamqa.org
+URL, so ChatGPT renders proper citations.
+
+They are **not** registered for stdio, deliberately: Claude and Codex get the
+richer `search_fatwas`, and adding a weaker alias would just invite them to use
+the worse one.
+
+#### Trying it without deploying
+
+Run it locally and point a tunnel at it — this is what the **Tunnel** toggle in
+ChatGPT's connector dialog is for:
+
+```bash
+islamqa-mcp --transport streamable-http --port 8000
+cloudflared tunnel --url http://localhost:8000     # or: ngrok http 8000
+```
+
+Then in ChatGPT: **Settings → Apps → Advanced → Developer mode**, add a
+connector pointing at `https://<your-tunnel>/mcp`, authentication **None**.
+
+#### Hosting it properly
+
+A [Dockerfile](Dockerfile) is included and works on Render, Railway, Fly.io or
+Cloud Run:
+
+```bash
+docker build -t islamqa-mcp .
+docker run -p 8000:8000 islamqa-mcp
+```
+
+It builds the URL index **at image build time**, which matters: the index costs
+~22 requests to islamqa.org, and baking it into the image means that happens
+once per release rather than on every cold start of every replica. Without
+that, an autoscaling free tier would re-crawl the sitemap all day. It also makes
+the first user search instant.
+
+> **Before you expose it publicly:** a connector with no authentication is open
+> to anyone who finds the URL, and every request they make is a request against
+> islamqa.org under your server's name. Put it behind OAuth or an auth proxy if
+> it isn't just for you, and keep the rate limit where it is.
+
 ## The skill
 
 An MCP server gives the model tools. It doesn't tell it how to use them well —
@@ -171,6 +231,9 @@ It activates on its own when a question turns out to be a ruling question.
 | `browse_fatwas` | Most recent answers, optionally filtered. |
 | `index_status` | Index size, cache size, last rebuild. |
 | `rebuild_index` | Refresh the index from the sitemap. Rarely needed. |
+
+Over HTTP, `search` and `fetch` are added for ChatGPT compatibility — see
+[ChatGPT](#chatgpt).
 
 Every answer is returned with its attribution and a note reminding the model to
 cite the URL and to treat the ruling as one mufti's position, not a universal one.
@@ -308,7 +371,7 @@ it will be addressed.
 
 ```bash
 uv sync --extra dev
-uv run pytest          # 74 tests, no network — runs against saved fixtures
+uv run pytest          # 81 tests, no network — runs against saved fixtures
 uv run ruff check .
 uv run mypy src/islamqa_mcp
 ```
