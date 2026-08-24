@@ -1,0 +1,36 @@
+{
+  "name": "islamqa-mcp",
+  "version": "0.1.0",
+  "description": "MCP server exposing the IslamQA.org fatwa archive — search ~98,000 sourced Islamic legal answers from Claude, Codex, or any MCP client",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "islam",
+    "fatwa",
+    "fiqh",
+    "islamqa",
+    "claude"
+  ],
+  "homepage": "https://realyusufismail.github.io/islamqa-org-mcp/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RealYusufIsmail/islamqa-org-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/RealYusufIsmail/islamqa-org-mcp/issues"
+  },
+  "license": "MIT",
+  "author": "Yusuf Ismail",
+  "type": "module",
+  "bin": {
+    "islamqa-mcp": "bin/islamqa-mcp.js"
+  },
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>islamqa-org-mcp — 98,000 sourced fatwas, in your assistant</title>
+<meta name="description" content="An MCP server for IslamQA.org. Gives Claude, Codex and any MCP client search across ~98,000 fatwas from 47 darul ifta institutions across the four Sunni madhahib.">
+<link rel="canonical" href="https://realyusufismail.github.io/islamqa-org-mcp/">
+<meta property="og:title" content="islamqa-org-mcp">
+<meta property="og:description" content="Give your AI assistant ~98,000 sourced Islamic legal answers, with madhhab, mufti and URL attached.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://realyusufismail.github.io/islamqa-org-mcp/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>📖</text></svg>">
+<style>
+  /* Deliberately not a Tailwind landing page: a serif reading column, because
+     the thing being indexed is a library of written answers. */
+  :root {
+    --ink:        #17201c;
+    --ink-soft:   #4a5751;
+    --ink-faint:  #7d8a84;
+    --paper:      #fbfaf6;
+    --paper-2:    #f2f0e8;
+    --rule:       #ddd9cc;
+    --accent:     #1f6b4d;
+    --accent-dim: #2d8a64;
+    --code-bg:    #16201c;
+    --code-ink:   #d9e5df;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink:#e8e6dd; --ink-soft:#a8b3ad; --ink-faint:#78837e;
+      --paper:#121815; --paper-2:#1a221e; --rule:#2b3630;
+      --accent:#6fd3a5; --accent-dim:#4fbf8c;
+      --code-bg:#0c1210; --code-ink:#cfe0d8;
+    }
+  }
+  *,*::before,*::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 17px/1.68 ui-serif, Georgia, "Iowan Old Style", "Times New Roman", serif;
+    text-rendering: optimizeLegibility;
+  }
+  .wrap { max-width: 47rem; margin: 0 auto; padding: 0 1.5rem; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  a:hover { color: var(--accent-dim); }
+  code, kbd, pre {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: .87em;
+  }
+
+  /* ---- masthead ---- */
+  header { padding: 5.5rem 0 3rem; border-bottom: 1px solid var(--rule); }
+  .eyebrow {
+    font: 600 .72rem/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: .16em; text-transform: uppercase;
+    color: var(--accent); margin: 0 0 1.4rem;
+  }
+  h1 {
+    font-size: clamp(2.3rem, 6.5vw, 3.4rem);
+    line-height: 1.08; letter-spacing: -.02em;
+    margin: 0 0 1.1rem; font-weight: 600;
+  }
+  .lede { font-size: 1.19rem; color: var(--ink-soft); margin: 0 0 2rem; max-width: 34rem; }
+  .lede strong { color: var(--ink); font-weight: 600; }
+
+  .stats { display: flex; flex-wrap: wrap; gap: 2.4rem; margin: 2.5rem 0 0; }
+  .stat b {
+    display: block;
+    font: 600 1.75rem/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -.02em; color: var(--ink);
+  }
+  .stat span {
+    font: .74rem/1.4 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: .07em; text-transform: uppercase; color: var(--ink-faint);
+  }
+
+  /* ---- sections ---- */
+  section { padding: 3.4rem 0; border-bottom: 1px solid var(--rule); }
+  h2 {
+    font-size: 1.05rem; font-weight: 600; letter-spacing: .01em;
+    margin: 0 0 1.5rem; color: var(--ink);
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+  h2::before {
+    content: ""; display: inline-block;
+    width: .55rem; height: .55rem; margin-right: .6rem;
+    background: var(--accent); border-radius: 1px; vertical-align: baseline;
+  }
+  h3 { font-size: 1rem; margin: 2rem 0 .5rem; font-family: ui-sans-serif, system-ui, sans-serif; }
+  p { margin: 0 0 1.1rem; }
+  .muted { color: var(--ink-soft); }
+
+  pre {
+    background: var(--code-bg); color: var(--code-ink);
+    padding: 1rem 1.15rem; border-radius: 7px;
+    overflow-x: auto; line-height: 1.6; margin: 0 0 1rem;
+  }
+  pre .c { color: #7d9c8e; }
+  p > code {
+    background: var(--paper-2); padding: .1em .38em;
+    border-radius: 3px; border: 1px solid var(--rule);
+  }
+
+  /* ---- transcript ---- */
+  .demo {
+    background: var(--paper-2); border: 1px solid var(--rule);
+    border-radius: 9px; padding: 1.4rem 1.5rem; margin: 0 0 1.2rem;
+  }
+  .turn { margin: 0 0 1.15rem; }
+  .turn:last-child { margin-bottom: 0; }
+  .who {
+    font: 600 .68rem/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: .13em; text-transform: uppercase;
+    color: var(--ink-faint); display: block; margin-bottom: .45rem;
+  }
+  .turn p { margin: 0 0 .6rem; font-size: .96rem; }
+  .turn p:last-child { margin-bottom: 0; }
+  .cite { font-size: .85rem; color: var(--ink-faint); }
+  .cite a { word-break: break-all; }
+  .tool {
+    font: .78rem/1.5 ui-monospace, monospace;
+    color: var(--accent); background: transparent;
+    border-left: 2px solid var(--accent); padding-left: .7rem;
+  }
+
+  /* ---- tool table ---- */
+  table { width: 100%; border-collapse: collapse; margin: 0 0 1rem; font-size: .93rem; }
+  th, td { text-align: left; padding: .6rem .8rem .6rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font: 600 .7rem/1.4 ui-sans-serif, system-ui, sans-serif; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-faint); }
+  td:first-child { white-space: nowrap; padding-right: 1.5rem; }
+  td code { color: var(--accent); }
+
+  ul { margin: 0 0 1.1rem; padding-left: 1.15rem; }
+  li { margin-bottom: .5rem; }
+  li::marker { color: var(--ink-faint); }
+
+  .note {
+    border-left: 2px solid var(--rule); padding: .15rem 0 .15rem 1.15rem;
+    color: var(--ink-soft); font-size: .95rem; margin: 1.6rem 0 0;
+  }
+
+  .cta { display: flex; flex-wrap: wrap; gap: .7rem; margin: 2rem 0 0; }
+  .btn {
+    display: inline-block; padding: .62rem 1.15rem;
+    font: 500 .9rem/1 ui-sans-serif, system-ui, sans-serif;
+    border-radius: 6px; text-decoration: none;
+    border: 1px solid var(--rule); color: var(--ink);
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+  .btn.primary:hover { background: var(--accent-dim); border-color: var(--accent-dim); color: var(--paper); }
+
+  footer { padding: 3rem 0 4.5rem; color: var(--ink-faint); font-size: .88rem; }
+  footer p { margin: 0 0 .7rem; }
+
+  @media (max-width: 34rem) {
+    header { padding-top: 3.5rem; }
+    .stats { gap: 1.5rem 2rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">Model Context Protocol server</p>
+  <h1>Fiqh with its sources attached.</h1>
+  <p class="lede">
+    <strong>islamqa-org-mcp</strong> gives Claude, Codex and any MCP client
+    search across the <a href="https://islamqa.org">IslamQA.org</a> archive —
+    answers from 47 darul ifta institutions, each with its madhhab, its mufti,
+    and a link you can open.
+  </p>
+  <div class="stats">
+    <div class="stat"><b>98,634</b><span>Answers indexed</span></div>
+    <div class="stat"><b>47</b><span>Institutions</span></div>
+    <div class="stat"><b>4</b><span>Madhahib</span></div>
+    <div class="stat"><b>MIT</b><span>Licence</span></div>
+  </div>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/RealYusufIsmail/islamqa-org-mcp">View on GitHub</a>
+    <a class="btn" href="#install">Install</a>
+  </div>
+</header>
+
+<section>
+  <h2>The problem</h2>
+  <p>
+    Ask a language model a fiqh question and it answers from a blur of training
+    data — no source, no madhhab, no way to check it. Worse, it answers with
+    the same fluency whether it knows or is inventing. Fabricated fiqh reads
+    exactly like real fiqh.
+  </p>
+  <p>
+    This changes the default. The assistant searches a real archive and quotes a
+    real answer, or tells you it found nothing.
+  </p>
+
+  <div class="demo">
+    <div class="turn">
+      <span class="who">You</span>
+      <p>Can I wipe over ordinary cotton socks in wudu?</p>
+    </div>
+    <div class="turn">
+      <span class="who">Claude</span>
+      <p class="tool">search_fatwas(query="wiping over socks wudu", madhhab="hanafi")</p>
+    </div>
+    <div class="turn">
+      <span class="who">Claude</span>
+      <p>
+        Not in the Hanafi school. Masah is only valid on socks with the
+        characteristics of leather khuffayn: thick enough that water doesn't
+        seep through, able to stand upright unaided, and durable over three to
+        four miles of walking. Ordinary cotton socks fail all three.
+      </p>
+      <p class="cite">
+        Askimam.org · Mufti Ebrahim Desai ·
+        <a href="https://islamqa.org/hanafi/askimam/127638/can-i-wipe-make-masah-over-the-new-socks/">islamqa.org/hanafi/askimam/127638/…</a>
+      </p>
+      <p>
+        Bin Bayyah notes the Hanbali school does permit wiping over cloth socks,
+        while the Maliki position restricts it to leather.
+      </p>
+      <p class="cite">
+        BinBayyah.net ·
+        <a href="https://islamqa.org/maliki/binbayyah/29891/ruling-on-wiping-over-socks/">islamqa.org/maliki/binbayyah/29891/…</a>
+      </p>
+    </div>
+  </div>
+  <p class="muted" style="font-size:.9rem">
+    Every answer carries the institution, the madhhab and the URL. Where the
+    schools differ, you see that they differ.
+  </p>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+  <p>No clone, no setup. Pick whichever runner you already have.</p>
+
+  <h3>Claude Code</h3>
+<pre><code>claude mcp add islamqa -- uvx --from \
+  git+https://github.com/RealYusufIsmail/islamqa-org-mcp islamqa-mcp</code></pre>
+
+  <h3>Claude Desktop &amp; other clients</h3>
+<pre><code>{
+  <span class="c">"mcpServers"</span>: {
+    <span class="c">"islamqa"</span>: {
+      <span class="c">"command"</span>: "uvx",
+      <span class="c">"args"</span>: [
+        "--from",
+        "git+https://github.com/RealYusufIsmail/islamqa-org-mcp",
+        "islamqa-mcp"
+      ]
+    }
+  }
+}</code></pre>
+
+  <h3>Or via npx</h3>
+<pre><code>npx -y islamqa-mcp</code></pre>
+  <p class="muted" style="font-size:.92rem">
+    The npm package is a thin wrapper that hands off to <code>uv</code>, which
+    runs the Python server in an isolated cached environment.
+  </p>
+
+  <p class="note">
+    The first search builds a local index — about a minute and 22 requests to
+    the sitemap. Everything after that is instant and offline.
+  </p>
+</section>
+
+<section>
+  <h2>Tools</h2>
+  <table>
+    <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>search_fatwas</code></td><td>Full-text search across the archive, filterable by madhhab or institution</td></tr>
+      <tr><td><code>get_fatwa</code></td><td>One answer in full — question, answer, Arabic citations, issuing darul ifta</td></tr>
+      <tr><td><code>list_sources</code></td><td>All 47 institutions with per-site answer counts</td></tr>
+      <tr><td><code>browse_fatwas</code></td><td>Most recent answers, optionally filtered</td></tr>
+      <tr><td><code>index_status</code></td><td>Index size, cache size, last rebuild</td></tr>
+      <tr><td><code>rebuild_index</code></td><td>Refresh from the sitemap</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>The skill</h2>
+  <p>
+    A server gives the model tools; it doesn't teach it judgement. A bundled
+    <a href="https://github.com/RealYusufIsmail/islamqa-org-mcp/blob/main/skills/islamqa-fatwa/SKILL.md">Claude skill</a>
+    handles the part that actually matters:
+  </p>
+  <ul>
+    <li><strong>Asks your madhhab</strong> before answering — or lays out all four positions if you don't follow one.</li>
+    <li><strong>Refuses to invent.</strong> No hadith, no scholar's position, no Arabic citation that wasn't in a retrieved fatwa. If the archive has nothing, it says so.</li>
+    <li><strong>Keeps the real categories.</strong> Hanafi <em>makrūh taḥrīmī</em> doesn't get flattened into "disliked" or inflated into "haram".</li>
+    <li><strong>Admits thin coverage.</strong> The archive skews Hanafi; a missing Maliki answer is reported, never inferred.</li>
+    <li><strong>Refers on</strong> for divorce, inheritance and custody — matters that need a person, not a search index.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Built to be a good guest</h2>
+  <p>
+    islamqa.org is a free service run on donations, and it has no public API —
+    its WordPress REST endpoints are disabled. So this reads the same public
+    pages a browser does, carefully:
+  </p>
+  <ul>
+    <li>One request per second, serialised globally — concurrent calls can't burst.</li>
+    <li>The bulk pass reads the <em>sitemap</em>, not 98,000 pages. There is no crawler here.</li>
+    <li>Answers are cached for 90 days; fatwas don't change once published.</li>
+    <li>A real User-Agent pointing back at the repo.</li>
+    <li>Locked to one host — checked before a socket opens, so no model-supplied URL can turn it into an open proxy.</li>
+  </ul>
+  <p class="note">
+    If you maintain islamqa.org and want anything here changed — the rate limit,
+    the User-Agent, or the tool's existence —
+    <a href="https://github.com/RealYusufIsmail/islamqa-org-mcp/issues">open an issue</a>
+    and it will be addressed.
+  </p>
+</section>
+
+<footer>
+  <p>
+    <strong>On using this.</strong> These are answers from qualified muftis, but
+    a fatwa is given to a particular person in a particular context. A search
+    result is not a ruling on your situation, and a language model relaying one
+    is not a scholar. For anything consequential, ask a qualified person
+    directly.
+  </p>
+  <p>
+    MIT licensed. The licence covers the software; the fatwas belong to the
+    scholars and institutions that issued them. This tool reads public pages and
+    links back — it does not redistribute the archive.
+  </p>
+  <p>
+    <a href="https://github.com/RealYusufIsmail/islamqa-org-mcp">GitHub</a> ·
+    <a href="https://islamqa.org">IslamQA.org</a> ·
+    <a href="https://modelcontextprotocol.io">MCP</a>
+  </p>
+</footer>
+
+</div>
+</body>
+</html>
