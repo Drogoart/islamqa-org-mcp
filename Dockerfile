@@ -21,7 +21,7 @@ RUN uv sync --frozen --no-dev
 # of on every cold start of every replica. It also means the first user search
 # is instant. Adds roughly 35 MB.
 ENV ISLAMQA_DATA_DIR=/data
-RUN mkdir -p /data && uv run islamqa index
+RUN mkdir -p /data
 
 
 FROM python:3.12-slim-bookworm AS runtime
