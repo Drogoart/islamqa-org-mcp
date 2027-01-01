@@ -40,9 +40,56 @@ ENV PATH="/app/.venv/bin:$PATH" \
     ISLAMQA_HOST=0.0.0.0 \
     PORT=8000
 
+RUN /usr/local/bin/python -m venv /opt/gateway && \
+    /opt/gateway/bin/pip install --no-cache-dir fastmcp==4.2.12 socksio
+
+COPY <<'PY' /app/protected.py
+import os
+import subprocess
+from fastmcp.server import create_proxy
+from fastmcp.server.auth.providers.google import GoogleProvider
+
+auth = GoogleProvider(
+    client_id=os.environ["GOOGLE_CLIENT_ID"],
+    client_secret=os.environ["GOOGLE_CLIENT_SECRET"],
+    base_url=os.environ["RENDER_EXTERNAL_URL"],
+    required_scopes=[
+        "openid",
+        "https://www.googleapis.com/auth/userinfo.email"
+    ],
+    allowed_client_redirect_uris=[
+        "https://chatgpt.com/connector_platform_oauth_redirect",
+        "https://chatgpt.com/connector/oauth/*",
+    ],
+    forward_resource=False,
+)
+
+server = create_proxy(
+    "http://127.0.0.1:8765/mcp",
+    auth=auth,
+    name="IslamQA"
+)
+
+backend = subprocess.Popen(
+    ["islamqa-mcp", "--transport", "streamable-http",
+     "--host", "127.0.0.1", "--port", "8765"],
+    env={k: os.environ[k] for k in
+         ("PATH", "HOME", "ISLAMQA_DATA_DIR")},
+)
+
+try:
+    server.run(
+        transport="http",
+        host="0.0.0.0",
+        port=int(os.environ["PORT"]),
+        path="/mcp"
+    )
+finally:
+    backend.terminate()
+    backend.wait()
+PY
+
 USER islamqa
 EXPOSE 8000
 
-# $PORT is set by most hosts (Render, Railway, Fly, Cloud Run); the ENV above
-# is only the fallback for `docker run` with no port given.
-CMD ["sh", "-c", "islamqa-mcp --transport streamable-http --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["/opt/gateway/bin/python", "/app/protected.py"]
