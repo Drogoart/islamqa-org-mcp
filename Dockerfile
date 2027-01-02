@@ -39,7 +39,7 @@ c19882ae6f1dbcd064791d1b3911f7818c87ceb3071257e7f13e911d3f8c6547""".split()
         con = duckdb.connect(config={"threads":1})
         for i, expected in enumerate(hashes):
             p = Path(td)/"part.parquet"
-            with urllib.request.urlopen(base+f"train-{i:05d}-of-00005.parquet",timeout=120) as src, p.open("wb") as dst:
+            with urllib.request.urlopen(base+f"train-{i+1:05d}-of-00005.parquet",timeout=120) as src, p.open("wb") as dst:
                 shutil.copyfileobj(src,dst)
             with p.open("rb") as f:
                 if hashlib.file_digest(f,"sha256").hexdigest()!=expected:
