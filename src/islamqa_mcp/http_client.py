@@ -101,7 +101,15 @@ class PoliteClient:
                 if response.status_code == 404:
                     raise FetchError(f"Not found: {target}")
                 if response.status_code not in (429, 500, 502, 503, 504):
-                    raise FetchError(f"HTTP {response.status_code} for {target}")
+                    h = response.headers
+                    detail = (
+                        f"HTTP {response.status_code} | "
+                        f"challenge={h.get('cf-mitigated', '-')} | "
+                        f"ray={h.get('cf-ray', '-')} | "
+                        f"date={h.get('date', '-')}"
+                    )
+                    print(detail, flush=True)
+                    raise FetchError(detail)
                 last_error = FetchError(f"HTTP {response.status_code} for {target}")
 
             # Exponential backoff, and be extra patient when rate-limited.
